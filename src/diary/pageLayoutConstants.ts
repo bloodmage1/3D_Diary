@@ -1,0 +1,5 @@
+export const DESIGN_PAGE_WIDTH = 1024;
+export const DESIGN_PAGE_HEIGHT = 1452;
+export const TEX_SUPERSAMPLE = 1.25;
+export const PAGE_TEX_WIDTH = Math.round(DESIGN_PAGE_WIDTH * TEX_SUPERSAMPLE); // 1280
+export const PAGE_TEX_HEIGHT = Math.round(DESIGN_PAGE_HEIGHT * TEX_SUPERSAMPLE); // 1815

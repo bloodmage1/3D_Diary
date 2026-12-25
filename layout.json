@@ -1,0 +1,110 @@
+{
+  "unitSystem": {
+    "oneUnitCm": 10,
+    "oneUnitMm": 100,
+    "mmToUnit": 0.01
+  },
+  "paper": {
+    "format": "A5",
+    "widthMm": 148,
+    "heightMm": 210,
+    "widthUnit": 1.48,
+    "heightUnit": 2.10,
+    "cornerRadiusMm": 4.8,
+    "cornerRadiusUnit": 0.048,
+    "sheetThicknessMm": 0.12,
+    "sheetThicknessUnit": 0.0012,
+    "visualBulkFactor": 1.65,
+    "sheetCount": 60,
+    "totalPages": 120,
+    "edgeJitterMm": 0.28,
+    "segmentsX": 72,
+    "segmentsY": 48,
+    "restingArchHeightMm": 9.2,
+    "toneHex": "#FAF5E8",
+    "gridSpacingMm": 5.0
+  },
+  "cover": {
+    "widthMm": 153,
+    "heightMm": 218,
+    "widthUnit": 1.53,
+    "heightUnit": 2.18,
+    "thicknessMm": 2.8,
+    "thicknessUnit": 0.028,
+    "spineGapMm": 3.2,
+    "spineGapUnit": 0.032,
+    "colorHex": "#26292E",
+    "endpaperHex": "#ECE5D5"
+  },
+  "pen": {
+    "lengthCm": 14.0,
+    "lengthUnit": 1.40,
+    "pivotLocalOrigin": [0, 0, 0],
+    "nibLengthUnit": 0.115,
+    "gripLengthUnit": 0.26,
+    "barrelRadiusUnit": 0.051,
+    "tiltDegFromNormal": 50.0,
+    "minTiltDeg": 45.0,
+    "maxTiltDeg": 55.0,
+    "penUpLiftMm": 4.0,
+    "penUpLiftUnit": 0.040,
+    "handAzimuthLean": [0.76, 0.0, 0.65],
+    "inkColorHex": "#1B222C",
+    "writeSpeedUnitsPerSec": 0.75
+  },
+  "camera": {
+    "fov": 38,
+    "near": 0.04,
+    "far": 45.0,
+    "presets": {
+      "front": {
+        "position": [0.0, 4.78, 1.36],
+        "target": [0.0, 0.15, -0.05]
+      },
+      "side": {
+        "position": [2.46, 1.54, 2.34],
+        "target": [0.22, 0.07, -0.02]
+      },
+      "closed": {
+        "position": [0.65, 3.85, 1.55],
+        "target": [0.72, 0.05, 0.0]
+      },
+      "writeCloseupOffset": {
+        "offset": [0.34, 1.16, 0.86],
+        "targetBias": [0.02, 0.03, -0.01]
+      }
+    },
+    "orbitLimits": {
+      "minAzimuthDeg": -62,
+      "maxAzimuthDeg": 62,
+      "minPolarDeg": 12,
+      "maxPolarDeg": 74,
+      "minDistance": 0.85,
+      "maxDistance": 6.6
+    }
+  },
+  "animation": {
+    "pageTurnDurationSec": 0.72,
+    "coverToggleDurationSec": 0.85,
+    "easing": "easeInOutCubic",
+    "cornerLeadFactor": 0.14,
+    "maxLiftHeightUnit": 0.85,
+    "sCurveInflection": 0.36
+  },
+  "capture": {
+    "viewport": {
+      "width": 1440,
+      "height": 1024,
+      "deviceScaleFactor": 1
+    },
+    "outputs": [
+      "out/front.png",
+      "out/side.png",
+      "out/turn_25.png",
+      "out/turn_50.png",
+      "out/turn_75.png",
+      "out/write_25.png",
+      "out/write_50.png"
+    ]
+  }
+}

@@ -1,0 +1,218 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #b8aea0;
+  font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Segoe UI",
+    sans-serif;
+  color: #252320;
+  -webkit-font-smoothing: antialiased;
+}
+
+.diary-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+
+.diary-canvas-stage {
+  width: 100%;
+  height: 100%;
+}
+
+.diary-canvas-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+/* Transparent Direct On-Page Notebook Cell Input (3D Pen writes directly onto paper below) */
+.onpage-cell-editor-anchor {
+  position: absolute;
+  z-index: 15;
+  transform-origin: center center;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.onpage-cell-input {
+  width: 100%;
+  height: 100%;
+  padding: 2px 8px;
+  margin: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+  caret-color: transparent;
+  font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-weight: 600;
+  line-height: 1.32;
+  outline: none;
+}
+
+.onpage-cell-input.multiline {
+  padding: 6px 9px;
+  resize: none;
+  font-weight: 500;
+  line-height: 1.38;
+}
+
+.onpage-cell-input::selection {
+  background: rgba(74, 96, 122, 0.16);
+  color: transparent;
+}
+
+.onpage-cell-input::placeholder {
+  color: transparent;
+}
+
+.diary-topbar {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(248, 245, 239, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(72, 65, 56, 0.16);
+  box-shadow: 0 4px 18px rgba(38, 32, 24, 0.08);
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  z-index: 10;
+  white-space: nowrap;
+}
+
+.diary-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+  letter-spacing: 0.03em;
+}
+
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2f3337;
+}
+
+.diary-page-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 16px;
+  border-left: 1px solid rgba(70, 64, 54, 0.16);
+}
+
+.page-arrow-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #4f4a42;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+
+.page-arrow-btn:hover:not(:disabled) {
+  background: rgba(45, 49, 53, 0.09);
+  color: #1f1d1a;
+}
+
+.page-arrow-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.page-indicator {
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4d4840;
+  padding: 0 4px;
+}
+
+.date-jump-label {
+  display: inline-flex;
+  align-items: center;
+  padding-left: 16px;
+  border-left: 1px solid rgba(70, 64, 54, 0.16);
+}
+
+.date-jump-label input[type="date"] {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(70, 64, 54, 0.18);
+  background: rgba(255, 253, 249, 0.88);
+  color: #252320;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bookmark-rail {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 9;
+}
+
+.bookmark-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(65, 58, 48, 0.18);
+  background: rgba(248, 245, 239, 0.88);
+  backdrop-filter: blur(8px);
+  color: #3a3631;
+  font-size: 14px;
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s, background 0.14s;
+}
+
+.bookmark-pill:hover {
+  transform: translateX(-3px);
+  background: #fffdf9;
+}
+
+.bookmark-pill.current {
+  background: #2d3135;
+  color: #f6f2ea;
+  border-color: #2d3135;
+}
+
+.bookmark-swatch {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
