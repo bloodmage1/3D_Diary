@@ -31,6 +31,13 @@ export default function DiaryApp() {
     [],
   );
 
+  const initialGrowthQuery = useMemo(() => {
+    const raw = new URLSearchParams(window.location.search).get("growth");
+    if (raw === null || raw.trim() === "") return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : null;
+  }, []);
+
   const [entries, setEntries] = useState<Record<number, PageEntry>>(() => {
     const loaded = loadDiaryEntries();
     entriesRef.current = loaded;
@@ -84,7 +91,7 @@ export default function DiaryApp() {
             patched = { ...cur, schedule: nextSched };
           } else if (cell.kind === "focus" && cell.index !== undefined) {
             const baseDone =
-              cur.focusDone ?? cur.focusItems.map((_, idx) => idx === 0);
+              cur.focusDone ?? cur.focusItems.map(() => false);
             const nextDone = [...baseDone];
             nextDone[cell.index] = !nextDone[cell.index];
             nowChecked = nextDone[cell.index];
@@ -171,6 +178,9 @@ export default function DiaryApp() {
       },
     });
     sceneRef.current = controller;
+    if (initialGrowthQuery !== null) {
+      controller.setGrowthOverride(initialGrowthQuery, true);
+    }
 
     window.__DIARY_API__ = {
       isReady: () => controller.isReady(),
@@ -185,6 +195,9 @@ export default function DiaryApp() {
         controller.attachSticker(side, kind, dx, dy, opts),
       startPenWriting: (text, opts) => controller.startPenWriting(text, opts),
       setWriteFreeze: (progress) => controller.setWriteFreeze(progress),
+      setGrowthOverride: (level, instant) =>
+        controller.setGrowthOverride(level, instant),
+      getGrowthState: () => controller.getGrowthState(),
       prepareCapturePose: (pose) => controller.prepareCapturePose(pose),
       getMetrics: () => controller.getMetrics(),
     };

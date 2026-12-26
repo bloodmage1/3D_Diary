@@ -21,10 +21,14 @@ import {
 import {
   createBookclothMaps,
   createContactShadowTexture,
-  createDeskSurfaceTexture,
   createPaperPbrMaps,
 } from "./pbrTextures";
+import { OpticalDofRenderer } from "./dofRenderer";
 import { createPen3D, Pen3DAssembly } from "./pen3d";
+import {
+  createSmartFarmEnvironment,
+  SmartFarmSystem,
+} from "./smartFarm3d";
 import {
   createSticker3DInstance,
   Sticker3DInstance,
@@ -634,6 +638,16 @@ export class DiarySceneController {
   private liveHoverCurrentLift = 0.018;
   private liveHoverDir = { x: 0.72, y: 0.69 };
 
+  // 3D Smart-Farm Background & Page-Fill Growth Sync + Optical DoF
+  private smartFarm!: SmartFarmSystem;
+  private dofRenderer!: OpticalDofRenderer;
+  private targetSpreadFillRatio = 0.5;
+  private currentGrowth = 0.5;
+  private forcedGrowthOverride: number | null = null;
+  private isMacroFarmDetailView = false;
+  private lastAnimTime = 0;
+  private captureSnapshotEntries: Record<number, PageEntry> | null = null;
+
   private camAnim: {
     startPos: THREE.Vector3;
     endPos: THREE.Vector3;
@@ -682,9 +696,13 @@ export class DiarySceneController {
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     this.paperPbr = createPaperPbrMaps(maxAniso);
 
+    const initW = container.clientWidth || 1440;
+    const initH = container.clientHeight || 1024;
+
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#B8AEA0");
-    this.scene.fog = new THREE.Fog("#B8AEA0", 9.5, 22.0);
+    // Warm morning sunlit glasshouse sky/atmosphere & gentle distance FogExp2
+    this.scene.background = new THREE.Color("#DCE3D8");
+    this.scene.fog = new THREE.FogExp2("#DCE3D8", 0.026);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -695,10 +713,12 @@ export class DiarySceneController {
 
     this.camera = new THREE.PerspectiveCamera(
       layoutConfig.camera.fov,
-      (container.clientWidth || 1440) / (container.clientHeight || 1024),
+      initW / initH,
       layoutConfig.camera.near,
       layoutConfig.camera.far,
     );
+
+    this.dofRenderer = new OpticalDofRenderer(this.renderer, initW, initH);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -719,7 +739,7 @@ export class DiarySceneController {
       layoutConfig.camera.orbitLimits.maxAzimuthDeg,
     );
 
-    this.setupLightingAndDesk();
+    this.setupLightingAndDesk(maxAniso);
     this.scene.add(this.diaryRoot);
 
     this.stackMaterial = new THREE.MeshStandardMaterial({
@@ -773,6 +793,9 @@ export class DiarySceneController {
 
     this.setCameraPreset("front", true);
     this.rebuildSpreadVisuals();
+    this.recomputeTargetGrowth();
+    this.currentGrowth = this.targetSpreadFillRatio;
+    this.smartFarm.updateGrowth(this.currentGrowth, 0);
     this.bindEvents();
 
     ensureWritingFontLoaded()
@@ -1186,6 +1209,92 @@ export class DiarySceneController {
 
   public setEntriesSilent(newEntries: Record<number, PageEntry>): void {
     this.entries = newEntries;
+    this.recomputeTargetGrowth();
+  }
+
+  /**
+   * Computes normalized [0.00 - 1.00] fill ratio of the currently open spread
+   * based on character count + handwritten strokes + completed checkboxes + 3D stickers.
+   */
+  private computeEntryContentScore(entry: PageEntry | undefined): number {
+    if (!entry) return 0;
+    let charCount = 0;
+    let checkCount = 0;
+
+    for (const row of entry.schedule) {
+      const t = (row.title || "").replace(/\s+/g, "");
+      charCount += t.length;
+      if (row.done) checkCount++;
+    }
+    for (let i = 0; i < entry.focusItems.length; i++) {
+      const f = (entry.focusItems[i] || "").replace(/\s+/g, "");
+      charCount += f.length;
+      if (entry.focusDone?.[i]) checkCount++;
+    }
+    const cleanMemo = (entry.memo || "")
+      .replace(/^MEMO\s*\n?/i, "")
+      .replace(/\s+/g, "");
+    charCount += cleanMemo.length;
+
+    const handwrittenBonus = (entry.handwritten?.length ?? 0) * 18;
+    const stickerBonus = (entry.stickers?.length ?? 0) * 22;
+    const checkBonus = checkCount * 10;
+
+    return charCount + handwrittenBonus + stickerBonus + checkBonus;
+  }
+
+  private recomputeTargetGrowth(): void {
+    const leftPage = 2 * this.spreadIndex;
+    const rightPage = 2 * this.spreadIndex + 1;
+    const totalScore =
+      this.computeEntryContentScore(this.entries[leftPage]) +
+      this.computeEntryContentScore(this.entries[rightPage]);
+
+    // 0 score -> ~0.04 (bare wet substrate + germinating cotyledons)
+    // ~135 score -> ~0.50 (mid-height leafy stems)
+    // ~265+ score -> 0.95..1.00 (full canopy + white blossoms + ripe crimson berries + warm LED glow)
+    this.targetSpreadFillRatio = clamp01(0.035 + totalScore / 275);
+  }
+
+  public setGrowthOverride(level: number | null, instant = false): void {
+    this.forcedGrowthOverride = level === null ? null : clamp01(level);
+    if (instant) {
+      const g =
+        this.forcedGrowthOverride !== null
+          ? this.forcedGrowthOverride
+          : this.targetSpreadFillRatio;
+      this.currentGrowth = g;
+      this.smartFarm.updateGrowth(this.currentGrowth, performance.now() * 0.001);
+    }
+  }
+
+  public getGrowthState(): { pageFillRatio: number; currentGrowth: number } {
+    return {
+      pageFillRatio: Math.round(this.targetSpreadFillRatio * 1000) / 1000,
+      currentGrowth: Math.round(this.currentGrowth * 1000) / 1000,
+    };
+  }
+
+  private syncDofToCamera(): void {
+    const focusDist = this.camera.position.distanceTo(this.controls.target);
+    if (this.isMacroFarmDetailView) {
+      // Macro DSLR lens focus locked sharply onto foreground hero strawberry plant, berries & wet bed
+      this.dofRenderer.setFocusParams({
+        focusDist,
+        safeHalfSpan: 0.24,
+        focalFalloff: 0.95,
+        maxBlurPx: 10.5,
+      });
+    } else {
+      // Diary priority focus: 100% of the diary pages, pen, and 3D stickers have 0.0 blur,
+      // while sunken & rear greenhouse beds gently defocus with natural optical bokeh!
+      this.dofRenderer.setFocusParams({
+        focusDist,
+        safeHalfSpan: Math.max(0.52, focusDist * 0.135),
+        focalFalloff: 1.55,
+        maxBlurPx: 6.4,
+      });
+    }
   }
 
   /**
@@ -1422,65 +1531,53 @@ export class DiarySceneController {
     });
   }
 
-  private setupLightingAndDesk(): void {
-    const hemi = new THREE.HemisphereLight("#FFFDF6", "#B6A892", 0.78);
+  private setupLightingAndDesk(maxAniso: number): void {
+    const hemi = new THREE.HemisphereLight("#FFFDF6", "#9AA38E", 0.80);
     this.scene.add(hemi);
 
-    const lampPositions: Array<[number, number, number, number]> = [
-      [-3.25, 2.24, -1.45, 1.02],
-      [-2.75, 2.42, -0.92, 0.84],
+    const lampPositions: Array<[number, number, number, number, number]> = [
+      // Tight high-texel shadow frustum dedicated to the diary pages, 3D pen nib, and 3D stickers
+      [-3.25, 2.24, -1.45, 1.02, 2.55],
+      // Wide glasshouse natural sun shadow frustum covering all hydroponic gutters, leaves & mullions
+      [-2.75, 2.42, -0.92, 0.86, 4.65],
     ];
 
-    for (const [lx, ly, lz, intensity] of lampPositions) {
+    for (const [lx, ly, lz, intensity, d] of lampPositions) {
       const light = new THREE.DirectionalLight("#FFF5E4", intensity);
       light.position.set(lx, ly, lz);
       light.castShadow = true;
       light.shadow.mapSize.set(2048, 2048);
       light.shadow.camera.near = 0.5;
-      light.shadow.camera.far = 12;
-      const d = 2.65;
+      light.shadow.camera.far = 16;
       light.shadow.camera.left = -d;
       light.shadow.camera.right = d;
       light.shadow.camera.top = d;
       light.shadow.camera.bottom = -d;
       light.shadow.bias = -0.00028;
       light.shadow.normalBias = 0.006;
-      light.shadow.radius = 6.5;
+      light.shadow.radius = 6.0;
       this.scene.add(light);
     }
 
-    const windowFill = new THREE.DirectionalLight("#F0F4FA", 0.42);
+    const windowFill = new THREE.DirectionalLight("#EEF4FA", 0.44);
     windowFill.position.set(2.9, 2.05, 1.7);
     this.scene.add(windowFill);
 
-    const edgeGrazing = new THREE.DirectionalLight("#FFF9EE", 0.32);
+    const edgeGrazing = new THREE.DirectionalLight("#FFF9EE", 0.34);
     edgeGrazing.position.set(2.5, 0.72, 2.35);
     this.scene.add(edgeGrazing);
 
     // Subtle overhead-back studio softbox highlight light:
     // Imperceptible on Roughness 0.94 matte ivory paper, but produces a crisp semi-gloss
-    // specular highlight streak across the clearcoated domed 3D stickers!
+    // specular highlight streak across the clearcoated domed 3D stickers & glossy berries!
     const coatingSpecLight = new THREE.DirectionalLight("#FFFFFF", 0.34);
     coatingSpecLight.position.set(-0.65, 2.4, -1.55);
     this.scene.add(coatingSpecLight);
 
-    const deskTex = createDeskSurfaceTexture();
-    deskTex.wrapS = THREE.MirroredRepeatWrapping;
-    deskTex.wrapT = THREE.MirroredRepeatWrapping;
-    deskTex.repeat.set(3, 3);
-    const deskGeo = new THREE.PlaneGeometry(44, 44);
-    deskGeo.rotateX(-Math.PI / 2);
-    const deskMat = new THREE.MeshStandardMaterial({
-      map: deskTex,
-      normalMap: this.paperPbr.normalMap,
-      normalScale: new THREE.Vector2(0.12, 0.12),
-      roughness: 0.96,
-      metalness: 0.0,
-    });
-    const desk = new THREE.Mesh(deskGeo, deskMat);
-    desk.position.y = 0;
-    desk.receiveShadow = true;
-    this.scene.add(desk);
+    // 3D Smart-Farm Greenhouse Workbench + Elevated White Hydroponic Gutters + Procedural Strawberry Crops!
+    const sunDir = new THREE.Vector3(-3.0, 2.32, -1.25).normalize();
+    this.smartFarm = createSmartFarmEnvironment(maxAniso, this.envTexture, sunDir);
+    this.scene.add(this.smartFarm.root);
 
     const contactTex = createContactShadowTexture();
     const contactGeo = new THREE.PlaneGeometry(COVER_W * 2 + 0.36, COVER_H + 0.34);
@@ -1777,6 +1874,7 @@ export class DiarySceneController {
     }
 
     this.syncStickersToCurrentSheets();
+    this.recomputeTargetGrowth();
   }
 
   /**
@@ -2328,6 +2426,7 @@ export class DiarySceneController {
   }
 
   public setCameraPreset(preset: CameraPresetName, instant = false): void {
+    this.isMacroFarmDetailView = false;
     if (preset === "write") {
       if (this.activePlan) {
         this.focusWriteCloseupCamera(instant);
@@ -2364,12 +2463,118 @@ export class DiarySceneController {
     this.rebuildSpreadVisuals();
   }
 
+  private applyFarmSpreadDensityDemo(mode: "empty" | "mid" | "full"): void {
+    if (!this.captureSnapshotEntries) {
+      this.captureSnapshotEntries = JSON.parse(JSON.stringify(this.entries));
+    } else {
+      this.entries = JSON.parse(JSON.stringify(this.captureSnapshotEntries));
+    }
+
+    const pLeft = 2 * this.spreadIndex;
+    const pRight = 2 * this.spreadIndex + 1;
+    const left = this.entries[pLeft];
+    const right = this.entries[pRight];
+
+    if (mode === "empty") {
+      if (left) {
+        left.schedule = left.schedule.map((s, idx) => ({
+          ...s,
+          title: idx === 0 ? "주간 계획 시작" : "",
+          done: false,
+        }));
+        left.focusItems = ["", "", ""];
+        left.focusDone = [false, false, false];
+        left.memo = "";
+        left.stickers = [];
+        left.handwritten = [];
+      }
+      if (right) {
+        right.schedule = right.schedule.map((s) => ({ ...s, title: "", done: false }));
+        right.focusItems = ["", "", ""];
+        right.focusDone = [false, false, false];
+        right.memo = "";
+        right.stickers = [];
+        right.handwritten = [];
+      }
+    } else if (mode === "mid") {
+      if (left) {
+        left.schedule = left.schedule.map((s, idx) => ({
+          ...s,
+          title: idx < 3 ? s.title : "",
+          done: idx < 2,
+        }));
+        left.focusItems = [left.focusItems[0] || "주간 핵심 목표 점검", "", ""];
+        left.memo = "";
+        left.stickers = [];
+      }
+      if (right) {
+        right.schedule = right.schedule.map((s, idx) => ({
+          ...s,
+          title: idx < 2 ? s.title : "",
+          done: idx === 0,
+        }));
+        right.focusItems = [
+          right.focusItems[0] || "온실 환경 센서 로그 확인",
+          "오전 집중 블록 진행",
+          "",
+        ];
+        right.focusDone = [true, false, false];
+        right.memo = "";
+        right.stickers = [];
+      }
+    } else if (mode === "full") {
+      if (left) {
+        left.schedule = left.schedule.map((s, idx) => ({
+          ...s,
+          title: s.title || `주간 핵심 마일스톤 ${idx + 1} 완료 점검`,
+          done: idx < 5,
+        }));
+        left.stickers = [];
+      }
+      if (right) {
+        right.focusDone = [true, true, true];
+        right.schedule = right.schedule.map((s) => ({ ...s, done: true }));
+        right.memo =
+          "• 하루 일과와 핵심 우선순위를 모두 채워 넣은 날\n• 수경재배 딸기 화방 개화 및 착과 상태 최상\n• 저녁 회고 및 내일 타임라인 준비 완료";
+        right.stickers = [];
+      }
+    }
+
+    this.rebuildSpreadVisuals();
+    if (mode === "full") {
+      this.attachSticker("right", "done_tab", 848, 304, {
+        rotationDeg: -2,
+        linkedCellId: "farm_full_tab",
+        freezeProgress: 1.0,
+      });
+      this.attachSticker("right", "check_seal", 872, 608, {
+        rotationDeg: 3,
+        linkedCellId: "farm_full_seal",
+        freezeProgress: 1.0,
+      });
+      this.attachSticker("left", "check_seal", 860, 404, {
+        rotationDeg: -3,
+        linkedCellId: "farm_full_left",
+        freezeProgress: 1.0,
+      });
+    }
+  }
+
   public async prepareCapturePose(pose: CapturePoseName): Promise<void> {
     await ensureWritingFontLoaded().then((f) => {
       this.loadedFont = f;
     });
     this.hoveredCell = null;
     this.closeCellEditor();
+    this.isMacroFarmDetailView = false;
+
+    if (!pose.startsWith("farm_") && this.captureSnapshotEntries) {
+      this.entries = JSON.parse(JSON.stringify(this.captureSnapshotEntries));
+      this.captureSnapshotEntries = null;
+      this.setGrowthOverride(null, true);
+      this.rebuildSpreadVisuals();
+    }
+
     this.setOpen(true, true);
 
     if (pose === "front") {
@@ -2416,8 +2621,6 @@ export class DiarySceneController {
       });
     } else if (pose === "sticker_turn_50") {
       this.setWriteFreeze(null);
-      // Place minimalist completion stickers across the front-visible S-curved belly of P.030 (designX = 360..480)
-      // so both their curved face AND curved profile wrapping along the 50%-bent sheet are clearly visible!
       this.attachSticker("left", "check_seal", 395, 502, {
         rotationDeg: -3,
         linkedCellId: "turn_demo_a",
@@ -2436,16 +2639,52 @@ export class DiarySceneController {
       this.controls.target.set(-0.14, 0.36, -0.04);
       this.controls.update();
       this.syncStickersToCurrentSheets();
+    } else if (pose === "farm_empty") {
+      this.setWriteFreeze(null);
+      this.setTurnFreeze(null);
+      this.applyFarmSpreadDensityDemo("empty");
+      this.setGrowthOverride(0.08, true);
+      this.setCameraPreset("front", true);
+    } else if (pose === "farm_mid") {
+      this.setWriteFreeze(null);
+      this.setTurnFreeze(null);
+      this.applyFarmSpreadDensityDemo("mid");
+      this.setGrowthOverride(0.50, true);
+      this.setCameraPreset("front", true);
+    } else if (pose === "farm_full") {
+      this.setWriteFreeze(null);
+      this.setTurnFreeze(null);
+      this.applyFarmSpreadDensityDemo("full");
+      this.setGrowthOverride(0.96, true);
+      this.setCameraPreset("front", true);
+    } else if (pose === "farm_detail") {
+      this.setWriteFreeze(null);
+      this.setTurnFreeze(null);
+      this.setGrowthOverride(0.96, true);
+      this.isMacroFarmDetailView = true;
+      this.camAnim = null;
+
+      // Oblique 3/4 backlit DSLR macro shot positioned in the open service aisle (z = -1.23)
+      // focusing directly onto `heroPlantAnchor` on the front lip of `rear_primary`:
+      // Frames the grounded root crown in wet coco-peat, micro-drip arrow stake, overhanging
+      // crimson & coral-blush dimpled strawberries on the white gutter lip, 5-petal white blossom,
+      // and backlit SSS serrated trifoliate leaves with creamy optical bokeh receding down the bed!
+      const hero = this.smartFarm.heroPlantAnchor;
+      this.camera.position.set(-1.80, hero.y + 0.36, -0.96);
+      this.controls.target.set(hero.x + 0.10, hero.y + 0.08, hero.z + 0.06);
+      this.controls.update();
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.syncDofToCamera();
+    this.dofRenderer.render(this.scene, this.camera);
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
   }
 
   public captureDataUrl(): string {
-    this.renderer.render(this.scene, this.camera);
+    this.syncDofToCamera();
+    this.dofRenderer.render(this.scene, this.camera);
     return this.renderer.domElement.toDataURL("image/png");
   }
 
@@ -2479,6 +2718,7 @@ export class DiarySceneController {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.dofRenderer.setSize(w, h);
     this.emitEditingOverlay(true);
   };
 
@@ -2802,11 +3042,27 @@ export class DiarySceneController {
       this.syncStickersToCurrentSheets();
     }
 
+    const dtSec =
+      this.lastAnimTime > 0
+        ? Math.min(0.08, Math.max(0.001, (now - this.lastAnimTime) * 0.001))
+        : 1 / 60;
+    this.lastAnimTime = now;
+
+    // Smoothly damp Smart-Farm crop growth (`currentGrowth`) toward `pageFillRatio` (or debug override)
+    const desiredGrowth =
+      this.forcedGrowthOverride !== null
+        ? this.forcedGrowthOverride
+        : this.targetSpreadFillRatio;
+    const growthLerp = 1 - Math.exp(-dtSec * 3.4);
+    this.currentGrowth += (desiredGrowth - this.currentGrowth) * growthLerp;
+    this.smartFarm.updateGrowth(this.currentGrowth, now * 0.001);
+
     this.controls.update();
     if (this.editingCell) {
       this.emitEditingOverlay(false);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.syncDofToCamera();
+    this.dofRenderer.render(this.scene, this.camera);
   };
 
   public dispose(): void {
@@ -2818,6 +3074,8 @@ export class DiarySceneController {
     dom.removeEventListener("pointerup", this.handlePointerUp);
     this.controls.dispose();
     this.pen3d.dispose();
+    this.smartFarm.dispose();
+    this.dofRenderer.dispose();
     this.stickerInstances.forEach((s) => s.dispose());
     this.stickerInstances.clear();
     this.textures.forEach((t) => t.dispose());

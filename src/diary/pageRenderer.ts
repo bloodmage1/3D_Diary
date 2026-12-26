@@ -555,8 +555,7 @@ export function renderPageToCanvas(
         ctx.stroke();
       }
 
-      const isChecked =
-        entry.focusDone !== undefined ? Boolean(entry.focusDone[i]) : i === 0;
+      const isChecked = Boolean(entry.focusDone?.[i]);
       ctx.strokeStyle = INK_SECONDARY;
       ctx.lineWidth = 2.4;
       ctx.strokeRect(contentX0 + 10, ry + 14, 30, 30);

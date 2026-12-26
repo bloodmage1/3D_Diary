@@ -85,7 +85,11 @@ export type CapturePoseName =
   | "write_50"
   | "sticker_50"
   | "sticker_100"
-  | "sticker_turn_50";
+  | "sticker_turn_50"
+  | "farm_empty"
+  | "farm_mid"
+  | "farm_full"
+  | "farm_detail";
 
 export interface DiaryCaptureAPI {
   isReady: () => boolean;
@@ -118,6 +122,8 @@ export interface DiaryCaptureAPI {
     },
   ) => Promise<void>;
   setWriteFreeze: (progress: number | null) => void;
+  setGrowthOverride: (level: number | null, instant?: boolean) => void;
+  getGrowthState: () => { pageFillRatio: number; currentGrowth: number };
   prepareCapturePose: (pose: CapturePoseName) => Promise<void>;
   getMetrics: () => {
     fps: number;

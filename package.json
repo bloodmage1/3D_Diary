@@ -5,6 +5,7 @@
   "type": "module",
   "description": "실제 종이 질감·곡률·3D 만년필 실시간 필기·3D 스티커를 구현한 미니멀 웹 3D 다이어리",
   "scripts": {
+    "start": "vite",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"

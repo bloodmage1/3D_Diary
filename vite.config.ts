@@ -14,5 +14,6 @@ export default defineConfig({
         html.replace("script-src 'self'", `script-src 'self' 'nonce-${nonce}'`),
     },
   ],
-  server: { host: "127.0.0.1", port: 5173, strictPort: true },
+  server: { host: "127.0.0.1", port: 5370, strictPort: false },
+  preview: { host: "127.0.0.1", port: 5370, strictPort: false },
 });
